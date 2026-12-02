@@ -2058,7 +2058,9 @@ const AMD_CRITICAL = new Set(["com.android.bluetooth", "com.android.contacts", "
 let AMD_INIT=false
 function amdInit(){ if(AMD_INIT) return; AMD_INIT=true; amdRender(); amdSupport() }
 function amdSupport(){ const ok=('usb' in navigator); const u=$('amd-unsupported'); if(u)u.style.display=ok?'none':'block'; const c=$('amd-connect'); if(c)c.disabled=!ok }
-function amdLog(msg,cls){ const el=$('amd-log'); if(!el)return; const t=new Date().toLocaleTimeString('he-IL'); el.innerHTML+='\n<span class="'+(cls||'')+'">['+t+'] '+esc(msg)+'</span>'; el.scrollTop=el.scrollHeight }
+function amdLog(msg,cls){ const el=$('amd-log'); if(!el)return; const t=new Date().toLocaleTimeString('he-IL'); el.innerHTML+='\n<span class="'+(cls||'')+'">['+t+'] '+esc(msg)+'</span>'; el.scrollTop=el.scrollHeight
+  // היומן יושב מתחת לרשימת האפליקציות הארוכה, ולכן הודעה כמו "לא נבחר מכשיר" נכתבה בלי שאיש יראה אותה והכפתור נראה מת. מביאים אותו לעין.
+  try{ const r=el.getBoundingClientRect(); if(r.top>innerHeight||r.bottom<0) el.scrollIntoView({behavior:'smooth',block:'center'}) }catch(_){} }
 function amdName(p){ return (typeof AM_DELETE_NAMES!=='undefined' && AM_DELETE_NAMES[p]) || p }
 function amdRender(){ const wrap=$('amd-groups'); if(!wrap)return;
   wrap.innerHTML = AM_DELETE_GROUPS.map(function(g,i){
