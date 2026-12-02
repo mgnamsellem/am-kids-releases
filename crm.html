@@ -2541,7 +2541,7 @@ async function amdRestoreRemote(onlySelected){
         clearInterval(AMD_RST_TIMER); AMD_RST_TIMER=null
         amdLog('התקבל: הוחזרו '+(r.restored||0)+', בוטלה הסתרה ל-'+(r.unhidden||0)+', נכשלו '+(r.failed||0),
                (r.failed||0)===0 ? 'ok' : 'err')
-        if(r.failures&&r.failures.length) amdLog('לא ניתן לשחזר: '+r.failures.join(', ')+' — אלה אפליקציות שהותקנו מחנות ונמחקו באמת.','step')
+        if(r.failures&&r.failures.length) amdLog('לא ניתן לשחזר: '+r.failures.join(', ')+'. הסיבה: האפליקציה לא קיימת בדגם הזה (למשל com.android.browser אינו בשיאומי), או שהיא נמחקה לגמרי לפני 02/12 ואפשר להחזיר אותה רק מחנות האפליקציות.','step')
         if(r.error) amdLog('סיבה טכנית: '+r.error,'err')
         if(r.by==='service') amdLog('בוצע ע"י שירות הרקע — בלי לפתוח את האפליקציה.','ok')
         else if(r.by==='app') amdLog('בוצע ע"י האפליקציה, כלומר רק אחרי שנפתחה במכשיר.','step')
@@ -2638,7 +2638,7 @@ async function amdRestore(){
       }catch(e){}
     }
     amdLog('שחזור הושלם — '+back+' הוחזרו, '+on+' הופעלו, '+fail+' לא ניתנים לשחזור.', fail?'step':'ok')
-    if(fail) amdLog('החבילות שנכשלו הן אפליקציות שהותקנו מחנות ונמחקו באמת. התקן אותן מחדש מחנות האפליקציות.','step')
+    if(fail) amdLog('החבילות שנכשלו לא קיימות בדגם הזה, או שנמחקו לגמרי לפני 02/12. אותן מחזירים רק מחנות האפליקציות.','step')
     amdLog('אם אפליקציה לא מופיעה במסך הבית, הפעל מחדש את המכשיר.','step')
   }catch(e){
     amdLog('שחזור נכשל: '+(e&&e.message||e),'err')
