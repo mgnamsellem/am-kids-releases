@@ -2611,7 +2611,8 @@ function openMore(){
     ['updates','עדכוני תוכנה'],['stores','חנויות וקרדיטים'],['support','תמיכה'],['settings','הגדרות']]
   s.innerHTML=items.filter(([p])=>{ const n=$('nav-'+p); return !n || n.style.display!=='none' })
     .map(([p,l])=>'<a role="button" tabindex="0" onclick="closeMore();showPage(\''+p+'\')">'+l+'</a>').join('')
-  const bg=document.createElement('div'); bg.className='modal-bg'; bg.id='morebg'; bg.style.background='rgba(10,8,20,.3)'; bg.onclick=closeMore
+  const bg=document.createElement('div'); bg.className='modal-bg'; bg.id='morebg'; bg.style.background='rgba(10,8,20,.3)'; bg.style.zIndex='44'; bg.onclick=closeMore
+  // הרקע של modal-bg יושב ב-z-index 70, מעל הגיליון (45), ולכן כל לחיצה בתפריט "עוד" נבלעה ברקע וסגרה אותו בלי לעבור לעמוד. 44: מעל סרגל הלשוניות (40), מתחת לגיליון.
   document.body.appendChild(bg); document.body.appendChild(s)
 }
 function closeMore(){ ['moresheet','morebg'].forEach(id=>{ const e=$(id); if(e) e.remove() }) }
