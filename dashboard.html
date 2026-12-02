@@ -496,9 +496,15 @@
             <button class="btn" id="usb-connect" style="width:auto" onclick="usbConnect()">חבר מכשיר</button>
             <button class="btn" id="usb-harden" style="width:auto;display:none" onclick="usbHarden()">הקשח ונעל</button>
             <button class="b-ghost" id="usb-owner" style="display:none" onclick="usbSetOwnerOnly()">רק הפוך ל-Owner (אם כבר מותקן)</button>
+            <button class="b-ghost" id="usb-keepalive" style="display:none" onclick="usbKeepAlive()">הגדרות רקע וסוללה (כבל)</button>
             <button class="b-ghost" id="usb-disconnect" style="display:none" onclick="usbDisconnect()">נתק</button>
           </div>
           <div class="prov-console" id="usb-log">מוכן. חבר מכשיר כדי להתחיל…</div>
+          <div class="card" style="margin-top:12px;padding:12px">
+            <b>הגדרת המכשיר לפי יצרן: רשימת בדיקה לפני שמוסרים ללקוח</b>
+            <p class="cardnote">יצרנים עוצרים אפליקציות ברקע כדי לחסוך סוללה, והמכשיר מפסיק להתחבר. אחרי ההקשחה יש לעבור על הצעדים במכשיר עצמו. פקודות הכבל מגדירות חלק, לא את הכל.</p>
+            <div id="prov-steps"></div>
+          </div>
           <p class="cardnote" id="usb-unsupported" style="display:none;color:var(--block)">
             הדפדפן הזה לא תומך ב-WebUSB. פתח את הדשבורד ב-<b>Chrome</b> או <b>Edge</b> במחשב.
             לחלופין, השתמש ב-<b>סקריפט הידני</b> למטה.
@@ -819,6 +825,13 @@
           <div class="f"><label>מצב הגנה בפועל (מדווח מהמכשיר)</label>
             <input id="d-prot" readonly>
             <div class="hint">מה שהמכשיר <b>באמת</b> מדווח, לא מה שהוגדר. אם כתוב כאן שהמכשיר אינו Device Owner או אינו מוגן, <b>ההקצאה לא הושלמה</b>: יש לאפס את המכשיר ולסרוק את ה-QR מחדש. בלי זה אפשר לאפס את המכשיר ולמחוק את האפליקציה.</div>
+          </div>
+
+          <div class="f"><label>נשאר מחובר (מדווח מהמכשיר)</label>
+            <input id="d-health" readonly>
+            <div class="hint" id="d-health-fix" style="display:none"></div>
+            <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">איך מגדירים את המכשיר הזה (צעד אחר צעד)</summary>
+              <div class="hint" id="d-health-steps"></div></details>
           </div>
 
           <div class="f"><label>מצב טכנאי (אפשרויות מפתחים / USB)</label>
@@ -1628,6 +1641,32 @@ function openDetail(id){
     el.style.color = (ok && !cfg.usb_debug) ? 'var(--ok)' : 'var(--block)'
     el.style.fontWeight = '800'
   })()
+  // "נשאר מחובר": מדווח מהאפליקציה ב-config.health (גרסה חדשה בלבד).
+  ;(function(){
+    const el=$('d-health'), fx=$('d-health-fix'); if(!el) return
+    fx.style.display='none'; fx.textContent=''
+    const stepsEl=$('d-health-steps')
+    if(stepsEl) stepsEl.innerHTML=keepAliveSteps(makerKind((cfg.health||{}).maker, d.model))
+    const h=cfg.health
+    if(!h){ el.value='טרם דווח'; el.style.color=''; el.style.fontWeight=''; return }
+    const bad=[]
+    if(h.battery_exempt===false) bad.push('אין פטור מחיסכון בסוללה')
+    if(h.bg_restricted===true) bad.push('הרקע מוגבל למכשיר')
+    if(h.autostart===false) bad.push('הפעלה אוטומטית כבויה')
+    const unknown = h.autostart===null || h.autostart===undefined
+    const isMiui = /xiaomi|redmi|poco/.test(String(h.maker||''))
+    if(bad.length){
+      el.value='⚠️ '+bad.join(' · ')+' ('+(h.maker||'?')+')'
+      el.style.color='var(--block)'
+      fx.textContent='לתיקון '+keepAliveFix(h.maker); fx.style.display=''
+    } else {
+      el.value = (isMiui && unknown) ? '✅ סוללה תקינה · הפעלה אוטומטית: לבדוק ידנית' : '✅ תקין'
+      el.style.color = (isMiui && unknown) ? '' : 'var(--ok)'
+      if(isMiui && unknown){ fx.textContent='בשיאומי אי אפשר לקרוא את ההפעלה אוטומטית מרחוק. '+keepAliveFix(h.maker); fx.style.display='' }
+    }
+    el.style.fontWeight='800'
+    if(h.at) el.title='דווח: '+fmt(h.at)
+  })()
   $('d-auth').value=cfg.auth==='on'?'on':'off'
   $('d-call').value=cfg.call==='off'?'off':'on'
   $('d-video').value=cfg.video==='on'?'on':'off'
@@ -1963,7 +2002,7 @@ async function usbConnect(){
     const model = await adbShell('getprop ro.product.model')
     ulog('מחובר ✓  ('+String(model).trim()+')','ok')
     $('usb-connect').style.display='none'
-    $('usb-harden').style.display=''; $('usb-owner').style.display=''; $('usb-disconnect').style.display=''
+    $('usb-harden').style.display=''; $('usb-owner').style.display=''; $('usb-keepalive').style.display=''; $('usb-disconnect').style.display=''
   }catch(e){ ulog('כשל בחיבור: '+(e && e.message || e),'err'); ulog('טיפ: ודא Chrome/Edge + ניפוי USB מאושר, או השתמש בסקריפט הידני.','') }
 }
 
@@ -1986,6 +2025,84 @@ async function usbSetOwnerOnly(){
   }catch(e){ ulog('כשל: '+(e && e.message || e),'err') }
 }
 
+// ── הגדרות רקע וסוללה בכבל: כדי שהמכשיר לא ינותק מהשרת ──────────────────────
+// כל פקודה רצה בנפרד ושגיאה באחת לא עוצרת את השאר ולא את תהליך ההקשחה.
+async function usbKeepAlive(){
+  if(!ADB){ ulog('אין חיבור','err'); return }
+  ulog('מגדיר רקע וסוללה: שהמכשיר יישאר מחובר…','step')
+  const pkg = PROV.pkg
+  async function run(label, cmd){
+    try{
+      const out = String(await adbShell(cmd)).trim()
+      if(/exception|error|unknown|not found|denied|invalid/i.test(out)) ulog('⚠️ '+label+': '+out,'err')
+      else ulog('✓ '+label+(out?(' ('+out.split('\n')[0]+')'):''),'ok')
+      return true
+    }catch(e){ ulog('⚠️ '+label+' נכשל: '+(e && e.message || e),'err'); return false }
+  }
+  await run('פטור מחיסכון בסוללה','dumpsys deviceidle whitelist +'+pkg)
+  await run('הרצה ברקע ללא הגבלה (RUN_ANY_IN_BACKGROUND)','cmd appops set '+pkg+' RUN_ANY_IN_BACKGROUND allow')
+  await run('הרצה ברקע (RUN_IN_BACKGROUND)','cmd appops set '+pkg+' RUN_IN_BACKGROUND allow')
+  let maker=''
+  try{ maker = String(await adbShell('getprop ro.product.manufacturer')).trim().toLowerCase() }catch(e){}
+  if(/xiaomi|redmi|poco/.test(maker)){
+    await run('הפעלה אוטומטית בשיאומי (פקודה לא רשמית)','cmd appops set '+pkg+' 10008 allow')
+    ulog('שים לב: פקודת ההפעלה האוטומטית של שיאומי אינה רשמית ועלולה לא לעבוד בהיפראוס חדש. לאמת במכשיר: אבטחה ← הפעלה אוטומטית, AM Kids צריך להיות מופעל. ובהגדרות האפליקציה: סוללה ← "ללא הגבלות".','err')
+  } else {
+    ulog('יצרן: '+(maker||'לא ידוע')+'. לאמת במכשיר שבהגדרות האפליקציה: סוללה ← "ללא הגבלות".','')
+  }
+}
+
+// זיהוי יצרן: מהדיווח של האפליקציה, ואם אין, לפי קוד הדגם (מפה קטנה).
+function makerKind(maker, model){
+  const m=String(maker||'').toLowerCase()
+  if(/xiaomi|redmi|poco/.test(m)) return 'xiaomi'
+  if(/samsung/.test(m)) return 'samsung'
+  if(m) return 'generic'
+  const md=String(model||'').trim()
+  if(/^SM-/i.test(md)) return 'samsung'
+  if(/^(\d{5}[A-Z0-9]{3,}|Redmi|POCO|Mi\s|\d{4}[A-Z]\d[A-Z]{1,3}\d?$)/i.test(md)) return 'xiaomi'
+  return 'generic'
+}
+// הצעדים המדויקים בטלפון, לפי יצרן. HTML סטטי בלבד (בלי נתוני משתמש).
+function keepAliveSteps(kind){
+  const head='<b>הגדרת המכשיר כדי שיישאר מחובר</b> '
+  if(kind==='xiaomi') return head+'(שיאומי / רדמי / פוקו):<ol>'+
+    '<li>הגדרות ← אפליקציות ← ניהול אפליקציות ← AM Kids.</li>'+
+    '<li>"הפעלה אוטומטית": להדליק.</li>'+
+    '<li>"חיסכון בסוללה" (סוללה): לבחור "ללא הגבלות".</li>'+
+    '<li>לחזור, ולאשר שהאפליקציה לא מופיעה כנעולה או מוגבלת ברקע.</li></ol>'+
+    '<div class="hint">הגדרה ידנית זו נדרשת גם אחרי עדכון מערכת. בהיפראוס חדש הפקודה בכבל עלולה לא להספיק.</div>'
+  if(kind==='samsung') return head+'(סמסונג):<ol>'+
+    '<li>הגדרות ← אפליקציות ← AM Kids ← סוללה ← "ללא הגבלות".</li>'+
+    '<li>הגדרות ← טיפול בסוללה ובמכשיר ← סוללה ← הגבלות שימוש ברקע.</li>'+
+    '<li>לוודא ש-AM Kids <b>לא</b> ברשימות "אפליקציות במצב שינה" ו"שינה עמוקה". אם הוא שם, להסיר.</li>'+
+    '<li>להשאיר כבוי את "העבר אפליקציות שלא בשימוש למצב שינה".</li></ol>'
+  return head+'(יצרן אחר):<ol>'+
+    '<li>הגדרות ← אפליקציות ← AM Kids ← סוללה.</li>'+
+    '<li>לבחור "ללא הגבלות" (או "לא לבצע אופטימיזציה").</li>'+
+    '<li>אם יש מסך "הפעלה אוטומטית" או "הפעלה ברקע", להדליק שם את AM Kids.</li></ol>'
+}
+
+// הוראת תיקון קצרה לפי יצרן, לבדיקה לפני פקודה ולכרטיס המכשיר.
+function keepAliveFix(maker){
+  maker=String(maker||'').toLowerCase()
+  if(/xiaomi|redmi|poco/.test(maker)) return 'בטלפון: אבטחה ← הפעלה אוטומטית ← להפעיל את AM Kids. ובהגדרות האפליקציה: סוללה ← "ללא הגבלות".'
+  if(/samsung/.test(maker)) return 'בטלפון: הגדרות האפליקציה ← סוללה ← "ללא הגבלות", ובהגדרות הסוללה להסיר את AM Kids מ"אפליקציות במצב שינה".'
+  if(/oppo|realme|oneplus|vivo|huawei|honor/.test(maker)) return 'בטלפון: להפעיל את AM Kids ברשימת "הפעלה אוטומטית" / "הפעלה ברקע", ובהגדרות האפליקציה: סוללה ← "ללא הגבלות".'
+  return 'בטלפון: הגדרות האפליקציה ← סוללה ← "ללא הגבלות" (או "לא לבצע אופטימיזציה").'
+}
+
+// רשימת בדיקה לפי יצרן בעמוד ההקצאה.
+function renderProvSteps(){
+  const el=document.getElementById('prov-steps'); if(!el) return
+  el.innerHTML=['xiaomi','samsung','generic'].map(function(k,i){
+    const t={xiaomi:'שיאומי / רדמי / פוקו',samsung:'סמסונג',generic:'יצרן אחר'}[k]
+    return '<details'+(i===0?' open':'')+' style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">'+t+'</summary><div class="hint">'+keepAliveSteps(k)+'</div></details>'
+  }).join('')
+}
+try{ renderProvSteps() }catch(e){}
+window.addEventListener('load', function(){ try{ renderProvSteps() }catch(e){} })
+
 async function usbHarden(){
   if(!ADB){ ulog('אין חיבור','err'); return }
   try{
@@ -2006,6 +2123,7 @@ async function usbHarden(){
     await usbSetOwnerOnly()
     ulog('מפעיל את האפליקציה…','step')
     try{ await adbShell('monkey -p '+PROV.pkg+' -c android.intent.category.LAUNCHER 1') }catch(e){}
+    await usbKeepAlive()
     ulog('✓ הושלם — המכשיר אמור להיות נעול כעת.','ok')
   }catch(e){ ulog('כשל: '+(e && e.message || e)+' — נסה את הסקריפט הידני למטה','err') }
 }
@@ -2014,7 +2132,7 @@ async function usbDisconnect(){
   try{ if(ADB && ADB.close) await ADB.close() }catch(e){}
   ADB=null; ulog('נותק','step')
   $('usb-connect').style.display=''
-  $('usb-harden').style.display='none'; $('usb-owner').style.display='none'; $('usb-disconnect').style.display='none'
+  $('usb-harden').style.display='none'; $('usb-owner').style.display='none'; $('usb-keepalive').style.display='none'; $('usb-disconnect').style.display='none'
 }
 
 // ── סקריפט ידני (גיבוי אמין ל-adb קלאסי) ──
@@ -2138,7 +2256,11 @@ async function amdPreflight(what){
   const when = CURRENT.last_seen ? new Date(CURRENT.last_seen).toLocaleString('he-IL') : 'מעולם'
   const human = m<60 ? (m+' דקות') : (m<1440 ? (Math.round(m/60)+' שעות') : (Math.round(m/1440)+' ימים'))
   amdLog('⚠️ המכשיר לא מסונכרן כבר '+human+' (אחרון: '+when+').','err')
+  const hh=(CURRENT.config||{}).health
+  const hint = keepAliveFix(hh && hh.maker)
+  amdLog('סיבה אפשרית: היצרן עצר את האפליקציה ברקע. '+hint,'')
   return confirm('המכשיר לא מדבר עם השרת כבר '+human+'.\n\nסנכרון אחרון: '+when+
+    '\n\nסיבה אפשרית: היצרן עצר את האפליקציה ברקע. '+hint+
     '\n\n'+what+' תישמר בתור ותרוץ ברגע שהמכשיר יתחבר, לא עכשיו.\n\nלשלוח בכל זאת?')
 }
 
