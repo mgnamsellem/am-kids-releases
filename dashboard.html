@@ -231,6 +231,7 @@
   .amd-dev .big{font-size:16px;font-weight:800}
   .amd-dev.match{background:var(--ok-wash)} .amd-dev.mismatch{background:var(--block-wash)}
   .amd-group{background:var(--card2);border-radius:12px;margin-bottom:8px;overflow:hidden}
+  .amd-group.amd-off{display:none!important}
   .amd-ghdr{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;font-weight:800;font-size:14.5px;user-select:none}
   .amd-ghdr input{width:19px;height:19px;accent-color:var(--pink);flex-shrink:0}
   .amd-gname{flex:1}
@@ -588,6 +589,7 @@
           <span class="hint" id="amd-count" style="align-self:center"></span>
         </div>
         <div id="amd-live" style="margin-top:10px"></div>
+        <div id="amd-maker-note" class="hint hide" style="margin-top:10px"></div>
         <div id="amd-groups" style="margin-top:10px"></div>
         <div id="amd-noresult" class="hint hide" style="text-align:center;padding:14px">לא נמצאו אפליקציות</div>
       </div>
@@ -1127,11 +1129,20 @@ function renderStoreBanner(){
     +'<div><b>קרדיטים</b> · השתמשת ב-'+used+' מתוך '+purchased+' מכשירים</div>'
     +'<div style="display:flex;align-items:center;gap:14px">'
     +'<span style="font-size:22px;font-weight:800;color:'+col+'">נשארו '+(remaining<0?0:remaining)+'</span>'
-    +'<button class="b-save" style="padding:8px 14px" onclick="buyCredits()">💳 קנה עוד</button>'
+    +'<button class="b-save" style="padding:8px 14px" onclick="buyCredits()" title="נפתחת שיחת וואטסאפ עם הצוות">💬 לרכישת רישיונות נוספים</button>'
     +'</div></div>'
     +(remaining<=0 ? '<div class="hint" style="margin-top:8px">הגעת למכסה. מכשירים נוספים ייחסמו עד שתרכוש עוד קרדיטים.</div>' : '')
 }
-function buyCredits(){ const p=$('buy-credits-panel'); if(p){ p.classList.remove('hide'); p.scrollIntoView({behavior:'smooth'}) } }
+// 03/12: עד שהסליקה מחוברת, רכישת רישיונות נעשית מול הצוות בוואטסאפ, במקום
+// טופס תשלום שלא עושה כלום. ההודעה נפתחת במילים "AM Kids": לפיהן הסוכן של
+// החנות מזהה שזו פנייה של AM Kids ומעביר לנציג. לא לשנות את הפתיחה בלי
+// לעדכן את הזיהוי באתר החנות (src/lib/agent/amkids.ts).
+const AMK_SUPPORT_WA='972586861486'
+function amkWaLink(topic){
+  const code=CURRENT_OP.code ? (' | חנות '+CURRENT_OP.code) : ''
+  return 'https://wa.me/'+AMK_SUPPORT_WA+'?text='+encodeURIComponent('AM Kids'+code+' | '+topic)
+}
+function buyCredits(){ window.open(amkWaLink('רכישת רישיונות נוספים'),'_blank','noopener') }
 async function startCheckout(){
   const qty=parseInt($('buy-qty').value)||0
   if(qty<1){ toast('בחר כמות מכשירים','err'); return }
@@ -1224,6 +1235,10 @@ function render(){
 
 // ── DETAIL ──
 function showPage(p){
+  // 03/12: דפים של הבעלים לא נפתחים לחנות גם בקריאה ישירה, ודף ההקמה נפתח
+  // רק למי שיש לו הרשאת הקמה. (הנתונים עצמם מוגנים בשרת בכל מקרה.)
+  if(CURRENT_OP.role!=='owner' && ['stores','credits','approvals'].indexOf(p)>=0) p='overview'
+  if(p==='provision' && !myPerm('provision')) p='overview'
   const PAGES=['overview','customers','devices','approvals','location','kiosk','provision','amdelete','updates','stores','credits','support','settings','detail']
   if(p!=='detail') BACK_TO = (p==='credits') ? 'stores' : p
   PAGES.forEach(x=> { const el=$('page-'+x); if(el) el.classList.toggle('hide',x!==p) })
@@ -1242,7 +1257,7 @@ function showPage(p){
   if(p==='provision') initProvision()
   if(p==='amdelete'){ amdInit()
     // מרעננים בכל כניסה לעמוד, כי ייתכן שבינתיים נבחר מכשיר אחר בעמוד הלקוחות.
-    try{ amdLiveRender(); amdTargetRender() }catch(e){} }
+    try{ amdLiveRender(); amdTargetRender(); amdApplyMaker() }catch(e){} }
   if(p==='stores') renderStores()
   if(p==='credits') renderCredits()
   if(p==='support'){ loadSupport();
@@ -2190,7 +2205,7 @@ function amdRender(){ const wrap=$('amd-groups'); if(!wrap)return;
         '<span class="amd-appinfo"><span class="nm">'+warn+esc(amdName(p))+'</span><span class="pkg">'+esc(p)+'</span></span></label>'
     }).join('')
     var icon = (typeof AMD_GICON!=='undefined' && AMD_GICON[g.name]) || '📦'
-    return '<div class="amd-group">'+
+    return '<div class="amd-group" id="amd-group-'+i+'">'+
       '<div class="amd-ghdr" role="button" tabindex="0" onclick="amdToggle('+i+')">'+
         '<input type="checkbox" class="amd-master" aria-label="סימון כל הקבוצה" data-i="'+i+'" onclick="event.stopPropagation();amdMaster('+i+',this.checked)">'+
         '<span class="amd-gicon">'+icon+'</span>'+
@@ -2201,7 +2216,66 @@ function amdRender(){ const wrap=$('amd-groups'); if(!wrap)return;
       '<div class="amd-apps hide" id="amd-apps-'+i+'">'+apps+'</div>'+
     '</div>'
   }).join('')
+  AMD_LAST_KEY=null; amdApplyMaker()
   amdCount() }
+
+// ── שיוך הקטלוג ליצרן המכשיר (03/12) ─────────────────────────────────────
+// כל קבוצת יצרן מוצגת רק במכשיר של אותו יצרן. הקבוצות הכלליות (Google,
+// דפדפנים, רשתות ועוד) מוצגות תמיד. מכשיר שהיצרן שלו לא זוהה רואה הכל, כמו
+// קודם. קבוצה מוסתרת גם מנוטרלת ומנוקה מסימון, כדי ש"סמן הכל" והשליחה לא
+// יכללו חבילות שהמפעיל לא רואה.
+const AMD_GROUP_MAKER={'Xiaomi / MIUI':'xiaomi','Samsung':'samsung','Oppo / Realme / ColorOS':'oppo','OnePlus / OxygenOS':'oneplus','Vivo / Funtouch':'vivo','Huawei / Honor / EMUI':'huawei','Motorola':'motorola','Nokia / LG / Sony / Asus / ZTE / TCL':'misc','Tecno / Infinix / itel':'transsion'}
+const AMD_MAKER_ALSO={oneplus:['oppo']}   // OxygenOS החדש בנוי על ColorOS
+const AMD_MAKER_LABEL={xiaomi:'שיאומי / רדמי / פוקו',samsung:'סמסונג',oppo:'Oppo / Realme',oneplus:'OnePlus',vivo:'Vivo',huawei:'Huawei / Honor',motorola:'Motorola',misc:'Nokia / LG / Sony / Asus / ZTE / TCL',transsion:'Tecno / Infinix / itel',other:'יצרן בלי קבוצה משלו'}
+var AMD_SHOW_ALL=false, AMD_LAST_KEY=null
+// היצרן של המכשיר שנבחר: מהדיווח של האפליקציה (health.maker), ואם אין, לפי
+// קוד הדגם. '' = לא ידוע, ואז לא מסננים.
+function amdMakerKey(d){
+  if(!d) return ''
+  const h=(d.config&&d.config.health)||{}
+  const m=String(h.maker||'').toLowerCase().trim()
+  if(m){
+    if(/xiaomi|redmi|poco/.test(m)) return 'xiaomi'
+    if(/samsung/.test(m)) return 'samsung'
+    if(/oppo|realme/.test(m)) return 'oppo'
+    if(/oneplus/.test(m)) return 'oneplus'
+    if(/vivo|iqoo/.test(m)) return 'vivo'
+    if(/huawei|honor/.test(m)) return 'huawei'
+    if(/motorola/.test(m)) return 'motorola'
+    if(/tecno|infinix|itel/.test(m)) return 'transsion'
+    if(/nokia|hmd|^lge?$|lg electronics|sony|asus|zte|nubia|tcl|alcatel/.test(m)) return 'misc'
+    return 'other'
+  }
+  const k=makerKind('', d.model)
+  return k==='generic' ? '' : k
+}
+function amdApplyMaker(force){
+  if(!$('amd-groups')) return
+  var key=amdMakerKey(CURRENT)
+  if(key!==AMD_LAST_KEY){ AMD_SHOW_ALL=false; AMD_LAST_KEY=key } else if(!force) return
+  var also=AMD_MAKER_ALSO[key]||[], off=0
+  AM_DELETE_GROUPS.forEach(function(g,i){
+    var tag=AMD_GROUP_MAKER[g.name]||''
+    var show = AMD_SHOW_ALL || !key || !tag || tag===key || also.indexOf(tag)>=0
+    var box=$('amd-group-'+i); if(!box) return
+    box.classList.toggle('amd-off', !show)
+    box.querySelectorAll('input[type=checkbox]').forEach(function(c){
+      c.disabled=!show; if(!show) c.checked=false })
+    if(!show) off++
+  })
+  var note=$('amd-maker-note')
+  if(note){
+    if(!key){ note.classList.add('hide'); note.innerHTML='' }
+    else if(AMD_SHOW_ALL){ note.classList.remove('hide')
+      note.innerHTML='מוצגות הקבוצות של כל היצרנים. <a href="#" onclick="amdShowAll(false);return false">חזרה לקבוצות של המכשיר הזה</a>' }
+    else { note.classList.remove('hide')
+      var mk=String((((CURRENT||{}).config||{}).health||{}).maker||'').trim()
+      var lbl = key==='other' ? (esc(mk)+' (אין לו קבוצת יצרן, מוצגות הקבוצות הכלליות)') : esc(AMD_MAKER_LABEL[key]||key)
+      note.innerHTML='מוצגות רק הקבוצות שמתאימות למכשיר: <b>'+lbl+'</b>. הוסתרו '+off+' קבוצות של יצרנים אחרים. <a href="#" onclick="amdShowAll(true);return false">הצג את כל היצרנים</a>' }
+  }
+  amdCount()
+}
+function amdShowAll(v){ AMD_SHOW_ALL=!!v; amdApplyMaker(true) }
 function amdToggle(i){ var el=$('amd-apps-'+i), ch=$('amd-chev-'+i); if(!el)return;
   el.classList.toggle('hide'); if(ch)ch.classList.toggle('open') }
 
@@ -2288,7 +2362,7 @@ async function amdScan(){
       if(data.last_seen) CURRENT.last_seen=data.last_seen
       var rep=(data.config||{}).installed_report
       if(rep && rep.apps && rep.apps.length && rep.at!==prevAt){
-        done(); amdLiveRender()
+        done(); amdLiveRender(); amdApplyMaker()
         amdLog('✓ המכשיר דיווח '+rep.apps.length+' אפליקציות. הרשימה מופיעה למעלה.','ok')
         return
       }
@@ -2334,6 +2408,7 @@ function amdSearch(){
     else { liveG.style.display=''; if(liveChev)liveChev.classList.add('open') }
   }
   AM_DELETE_GROUPS.forEach(function(g,i){
+    if(groups[i] && groups[i].classList.contains('amd-off')) return   // קבוצה של יצרן אחר
     var vis=0; document.querySelectorAll('.amd-pkg[data-i="'+i+'"]').forEach(function(inp){
       var l=inp.closest('.amd-app'); if(l && l.style.display!=='none') vis++ })
     totalVis+=vis
@@ -2347,14 +2422,16 @@ function amdSearch(){
 // מקלדת, שירותי Google). בעל המוצר מחק בטעות את הטלפון וההודעות בבדיקה, וזה
 // בדיוק מה שקורה כשלחיצה אחת מסמנת גם אותן. מי שרוצה אותן מסמן ידנית.
 function amdMaster(i,v){ document.querySelectorAll('.amd-pkg[data-i="'+i+'"]').forEach(function(c){
+    if(c.disabled) return
     if(v && c.classList.contains('amd-crit')) return
     c.checked=v }); amdCount() }
 function amdAll(v){ document.querySelectorAll('#amd-groups .amd-pkg').forEach(function(c){
+    if(c.disabled) return
     if(v && c.classList.contains('amd-crit')) return
     c.checked=v });
-  document.querySelectorAll('.amd-master').forEach(function(c){ c.checked=v }); amdCount() }
-function amdSelected(){ var s=[]; document.querySelectorAll('.amd-pkg:checked').forEach(function(c){ s.push(c.value) }); return s }
-function amdCritSelected(){ var s=[]; document.querySelectorAll('.amd-pkg.amd-crit:checked').forEach(function(c){ s.push(c.value) }); return s }
+  document.querySelectorAll('.amd-master').forEach(function(c){ if(!c.disabled) c.checked=v }); amdCount() }
+function amdSelected(){ var s=[]; document.querySelectorAll('.amd-pkg:checked').forEach(function(c){ if(!c.disabled) s.push(c.value) }); return s }
+function amdCritSelected(){ var s=[]; document.querySelectorAll('.amd-pkg.amd-crit:checked').forEach(function(c){ if(!c.disabled) s.push(c.value) }); return s }
 function amdCount(){ var n=amdSelected().length, c=amdCritSelected().length
   var el=$('amd-count'); if(el)el.textContent=n+' אפליקציות נבחרו'+(c?('  ·  ⚠️ '+c+' מהן חבילות ליבה'):'');
   // עדכון תיבת ה-master לכל קטגוריה לפי הילדים
@@ -2713,7 +2790,8 @@ function storeName(code){ if(!code) return 'ללא'; return esc(code) }
 function myPerm(k){
   if(CURRENT_OP.role==='owner') return true
   const p=(CURRENT_OP.perms||{})
-  if(p[k]===undefined) return k!=='provision'
+  // 03/12: הרשאה שלא הוגדרה = סגורה, בדיוק כמו בשרת (my_perm). עד היום
+  // הרשאה חסרה נחשבה פתוחה, והדשבורד הציג לחנות כפתורים שהשרת דוחה.
   return p[k]===true
 }
 
