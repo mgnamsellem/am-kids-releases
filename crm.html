@@ -456,6 +456,18 @@
         </ul>
       </div>
 
+      <!-- ═══ הכנה לפי יצרן (03/12): מה שחנות צריכה לדעת לפני שהיא מתחילה ═══ -->
+      <div class="grpcard" id="prov-maker-card">
+        <h3>הכנת המכשיר לפי יצרן</h3>
+        <p class="cardnote">בחרו את יצרן המכשיר. ההכנה שונה מיצרן ליצרן, וכשמדלגים עליה ההקשחה נכשלת באמצע. בכל יצרן המכשיר מוגדר כמכשיר מנוהל.</p>
+        <div class="seg" id="prov-maker-seg">
+          <button type="button" data-k="xiaomi" onclick="provMaker('xiaomi')">שיאומי / רדמי / פוקו</button>
+          <button type="button" data-k="samsung" onclick="provMaker('samsung')">סמסונג</button>
+          <button type="button" data-k="generic" onclick="provMaker('generic')">יצרן אחר</button>
+        </div>
+        <div id="prov-maker-body"></div>
+      </div>
+
       <!-- ═══ טאב QR ═══ -->
       <div id="prov-qr">
         <div class="grpcard">
@@ -1859,7 +1871,10 @@ const PROV = {
 }
 let QR_JSON = '', PROV_INIT = false
 
-function initProvision(){ if(PROV_INIT) return; PROV_INIT=true; buildQr(); usbCheckSupport() }
+function initProvision(){ if(PROV_INIT) return; PROV_INIT=true; buildQr(); usbCheckSupport()
+  // היצרן שנבחר בפעם הקודמת נשמר בדפדפן; בפעם הראשונה: יצרן אחר.
+  var k='generic'; try{ k=localStorage.getItem('amk_prov_maker')||'generic' }catch(e){}
+  try{ provMaker(k) }catch(e){} }
 
 function provTab(w){
   $('prov-qr').classList.toggle('hide', w!=='qr')
@@ -2079,6 +2094,39 @@ function makerKind(maker, model){
   return 'generic'
 }
 // הצעדים המדויקים בטלפון, לפי יצרן. HTML סטטי בלבד (בלי נתוני משתמש).
+// ── הכנה לפי יצרן, בדף ההקמה (03/12) ─────────────────────────────────────
+// מה שעד היום היה רק בראש של טכנאי: מה חייבים לעשות במכשיר של כל יצרן לפני
+// שמקשיחים אותו. שמות ההגדרות באנגלית בסוגריים, כי התרגום לעברית משתנה בין
+// גרסאות. מקור: בדיקת התאימות מ-03/12 (H2). ⚠️ שיאומי וסמסונג בכבל עוד לא
+// אומתו אצלנו על מכשיר מתחילתו ועד סופו, ולכן ההמלצה בהם היא QR אחרי איפוס.
+function provMakerHtml(kind){
+  if(kind==='xiaomi') return '<ol class="prov-ol">'+
+    '<li><b>הדרך הבטוחה: איפוס יצרן והקצאה ב-QR</b> (הלשונית "QR"). במסך הפתיחה מקישים 6 פעמים וסורקים את הקוד. לא מחברים חשבון Mi ולא חשבון Google.</li>'+
+    '<li><b>בכבל, בלי איפוס:</b> הגדרות ← אודות הטלפון ← 7 הקשות על גרסת מערכת ההפעלה (OS version). אחר כך: הגדרות נוספות ← אפשרויות מפתחים.</li>'+
+    '<li>להדליק שלושה מתגים: ניפוי USB (USB debugging), התקנה דרך USB (Install via USB), וניפוי USB עם הגדרות אבטחה (USB debugging, Security settings). שני האחרונים נדלקים רק כשיש במכשיר כרטיס SIM וחשבון Mi מחובר.</li>'+
+    '<li>אחרי שהמתגים דולקים: להסיר את חשבון Mi ואת חשבון Google (הגדרות ← חשבונות), ולכבות "מרחב שני" (Second space) אם הופעל. רק אז לוחצים "הקשח ונעל".</li>'+
+    '<li>אם ההקשחה נכשלת גם בלי חשבונות: במכשיר הזה נדרש איפוס יצרן, ואז QR.</li></ol>'
+  if(kind==='samsung') return '<ol class="prov-ol">'+
+    '<li>להסיר את חשבון Samsung ואת חשבון Google: הגדרות ← חשבונות וגיבוי ← ניהול חשבונות. אם יש תיקייה מאובטחת (Secure Folder) או משתמש נוסף, להסיר גם אותם.</li>'+
+    '<li>במכשירים חדשים (One UI 6 ומעלה): הגדרות ← אבטחה ופרטיות ← Auto Blocker. לכבות עד סוף ההקמה. כשהוא דולק הוא חוסם פקודות בכבל והתקנה מחוץ לחנות.</li>'+
+    '<li>הגדרות ← אודות הטלפון ← פרטי תוכנה ← 7 הקשות על מספר ה-Build. אחר כך: אפשרויות מפתחים ← ניפוי USB.</li>'+
+    '<li>לחבר בכבל, לאשר "לאשר ניפוי USB?", וללחוץ "הקשח ונעל". אם נכשל: איפוס יצרן והקצאה ב-QR.</li></ol>'
+  return '<ol class="prov-ol">'+
+    '<li>מכשיר חדש או מאופס: הלשונית "QR". במסך הפתיחה מקישים 6 פעמים וסורקים את הקוד.</li>'+
+    '<li>מכשיר שכבר בשימוש: להסיר את כל החשבונות (הגדרות ← חשבונות). הנתונים נשארים.</li>'+
+    '<li>הגדרות ← אודות ← 7 הקשות על מספר ה-Build. אחר כך: אפשרויות מפתחים ← ניפוי USB.</li>'+
+    '<li>לחבר בכבל, לאשר "לאשר ניפוי USB?", וללחוץ "הקשח ונעל".</li></ol>'
+}
+function provMaker(kind){
+  kind = (kind==='xiaomi'||kind==='samsung') ? kind : 'generic'
+  const body=$('prov-maker-body'); if(!body) return
+  body.innerHTML = provMakerHtml(kind) +
+    '<div class="hint" style="margin-top:6px">אחרי ההקשחה: '+keepAliveSteps(kind)+'</div>' +
+    '<div class="hint" style="margin-top:6px">נתקעתם? <a href="'+amkWaLink('צריך עזרה בהקמה')+'" target="_blank" rel="noopener">וואטסאפ לתמיכה</a></div>'
+  document.querySelectorAll('#prov-maker-seg button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-k')===kind) })
+  try{ localStorage.setItem('amk_prov_maker', kind) }catch(e){}
+}
+
 function keepAliveSteps(kind){
   const head='<b>הגדרת המכשיר כדי שיישאר מחובר</b> '
   if(kind==='xiaomi') return head+'(שיאומי / רדמי / פוקו):<ol>'+
